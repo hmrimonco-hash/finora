@@ -1,1 +1,59 @@
+name: Build Finora APK
 
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Prepare web app
+        run: |
+          mkdir -p www
+          cp index.html www/
+          cp manifest.webmanifest www/
+          cp sw.js www/
+          cp icon-192.png www/
+          cp icon-512.png www/
+          cp lucide.min.js www/
+          cp xlsx.full.min.js www/
+
+      - name: Install Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Configure Android app
+        run: |
+          npx cap init Finora com.hmrimonco.finora --web-dir www
+          npx cap add android
+          npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Finora-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
