@@ -389,7 +389,7 @@ function sett(){return `<section class="card"><h2>${I('languages')} ভাষা
 <section class="card"><h2>${I('shapes')} ক্যাটাগরি</h2>${S.cats.map((c,i)=>`<div class="row" style="margin-bottom:6px;gap:4px"><button class="x" data-pk="c:${i}">${cI(c,22)}</button><input data-ce="${i}" data-k="n" value="${esc(c)}"><input data-ce="${i}" data-k="b" type="number" inputmode="decimal" value="${(S.cmeta[c]||{}).b||''}" placeholder="বাজেট ৳" style="width:92px"><button class="x" data-rc="${i}">${I('trash-2',18)}</button></div>`).join('')}<button class="btn ghost" id="ces" style="margin-bottom:10px">ক্যাটাগরি সেভ</button><div class="row"><input id="nc" maxlength="20" placeholder="নতুন ক্যাটাগরি"><button class="btn sm" id="ncs">যোগ</button></div></section>
 <section class="card"><h2>${I('bell')} নোটিফিকেশন</h2><p class="mu sm">অ্যাপ খুললে সাপ্তাহিক/মাসিক সাজেশন নোটিফিকেশন আসবে। ব্যাকগ্রাউন্ডে নিজে থেকে আসবে না।</p><button class="btn ghost" id="sn">${S.notif?'বন্ধ করো':'চালু করো'}</button><p class="mu sm" id="nm"></p></section>
 <section class="card"><h2>${I('shield-check')} নিরাপত্তা ও স্ট্যাটাস</h2><div class="row sm"><span>ক্লাউড ব্যাকআপ ও সিঙ্ক</span><b class="mu">চালু নেই</b></div><p class="mu sm">ডেটা এখন শুধু এই ডিভাইসে আছে। নিয়মিত ব্যাকআপ ফাইল নাও।</p></section>
-<section class="card"><h2>${I('database')} ব্যাকআপ</h2><div class="row"><button class="btn sm" id="ex">ফাইলে সেভ</button><label class="btn sm ghost" style="margin:0">ইমপোর্ট<input id="im" type="file" accept=".json" hidden></label></div><textarea id="bt" hidden rows="5"></textarea><p class="mu sm" id="sm"></p></section>
+<section class="card"><h2>${I('database')} ব্যাকআপ</h2><div class="row"><button class="btn sm" id="ex">ফাইলে সেভ</button><button class="btn sm ghost" id="bc">JSON কপি</button><label class="btn sm ghost" style="margin:0">ইমপোর্ট<input id="im" type="file" accept=".json" hidden></label></div><textarea id="bt" hidden rows="8" style="width:100%;margin-top:10px;font-size:11px"></textarea><p class="mu sm" id="sm"></p></section>
 <section class="card"><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#1769E8"/><path d="M19 50V14h28l-5 9.5H29v7h12L36 40h-7v10z" fill="#fff"/><path d="M38 50l4-8h8l-4 8z" fill="#65A5FF"/></svg> FINORA</div><p class="mu sm" style="margin-top:8px">Your Money. Your Control. • সংস্করণ 0.9</p></section>`}
 
 function render(){
@@ -407,9 +407,36 @@ function notifyCheck(){
  save()}
 
 async function exportData(){
- const json=JSON.stringify(S,null,1),m=$('#sm');if(!window.claude){await saveFile('finora-backup.json',json,'application/json');m.textContent=L('ব্যাকআপ সেভ হয়েছে','Backup saved');return}
- try{const d=await claude.use('downloads');if(d){await d.save({filename:'khoroch-backup.json',data:json});m.textContent='ব্যাকআপ সেভ হয়েছে';return}}catch(e){if(e&&e.code==='declined')return}
- const t=$('#bt');t.hidden=false;t.value=json;t.select();m.textContent='ফাইল সেভ হচ্ছে না — লেখাটা কপি করে নোটে রাখো।'}
+ save();
+ const json=JSON.stringify(S,null,2),m=$('#sm'),t=$('#bt');
+ t.hidden=false;t.value=json;
+ try{
+  const file=new File([json],'finora-backup.json',{type:'application/json'});
+  if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+   await navigator.share({title:'Finora backup',files:[file]});
+   m.textContent=L('শেয়ার মেনুতে ফাইলটি সেভ করো','Choose a destination to save the backup');
+   return;
+  }
+ }catch(e){if(e&&e.name==='AbortError'){m.textContent=L('শেয়ার বাতিল হয়েছে; নিচের JSON কপি করতে পারো','Share cancelled; you can copy the JSON below');return}}
+ try{
+  const blob=new Blob([json],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='finora-backup.json';a.style.display='none';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+  m.textContent=L('ডাউনলোড শুরু করার অনুরোধ পাঠানো হয়েছে। ফাইল না পেলে নিচের JSON কপি করো।','Download requested. If no file appears, copy the JSON below.');
+ }catch(e){
+  m.textContent=L('ফাইল তৈরি করা যায়নি। নিচের JSON কপি করে নিরাপদে রাখো।','Could not create a file. Copy and keep the JSON below.');
+ }
+}
+async function copyBackup(){
+ const t=$('#bt');if(!t||!t.value){await exportData();return}
+ try{
+  if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(t.value)}
+  else{t.focus();t.select();if(!document.execCommand('copy'))throw new Error('copy failed')}
+  $('#sm').textContent=L('ব্যাকআপ কপি হয়েছে। এটি finora-backup.json নামে সেভ করো।','Backup copied. Save it as finora-backup.json.');
+ }catch(e){t.focus();t.select();$('#sm').textContent=L('লেখাটি সিলেক্ট করা হয়েছে—Copy করে নোটে রাখো।','Text selected. Copy it and keep it in a note.')}
+}
 
 document.addEventListener('click',async e=>{
  if(e.target.dataset&&e.target.dataset.sh==='0'){SH=0;render();return}
@@ -473,6 +500,7 @@ document.addEventListener('click',async e=>{
  if(id==='xcsv'||id==='xxls'||id==='xpdf'){const m=$('#xm');m.textContent=L('তৈরি হচ্ছে...','Preparing...');try{const x=xrows(),nm='finora-'+x.a+'_'+x.b;let ok;if(id==='xcsv')ok=await saveFile(nm+'.csv',xcsv(),'text/csv;charset=utf-8');else if(id==='xxls')ok=await saveFile(nm+'.xlsx',await xxls(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');else ok=await saveFile(nm+'.pdf',await xpdf(),'application/pdf');m.textContent=ok?L('ফাইল তৈরি হয়েছে','File ready'):''}catch(e){m.textContent=L('এক্সপোর্ট ব্যর্থ হয়েছে','Export failed');toast(m.textContent,1)}return}
  if(id==='abs'){const a=parseFloat($('#abn').value);if(!(a>0)){toast(L('সঠিক পরিমাণ দাও','Enter a valid amount'),1);return}S.tx.push({id:Date.now(),t:'i',a,c:'ব্যালেন্স যোগ',w:AB,d:iso(new Date()),h:hm(),n:$('#abt').value.trim()});save();SH=0;render();toast(L('ব্যালেন্স যোগ হয়েছে','Balance added'));return}
  if(id==='ex'){exportData();return}
+ if(id==='bc'){copyBackup();return}
 });
 document.addEventListener('change',async e=>{
  if(e.target.id==='pkf'){const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=96;const x=c.getContext('2d'),m=Math.min(im.width,im.height);x.drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,96,96);setImg(c.toDataURL('image/png'))};im.src=rd.result};rd.readAsDataURL(f);return}
